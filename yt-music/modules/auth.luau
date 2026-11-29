@@ -1,5 +1,6 @@
 local store = require("./store.luau")
 local api = require("../api.luau")
+local innerTube = require("../api/innerTube.luau")
 local logger = require("../utils/log.luau")
 local network = require("../utils/network.luau")
 local Bash = require("../utils/bash.luau")
@@ -11,6 +12,13 @@ local state = store.state
 local log = logger.module("ytm", "auth")
 
 local extraction_active = false
+
+-- The browser the cookies came from, so revoked cookies can be re-read from it without
+-- asking (the browser keeps its own session fresh).
+local BROWSER_FILE = (noctalia.getenv("XDG_CACHE_HOME") or (noctalia.getenv("HOME") .. "/.cache"))
+	.. "/yt-music/auth_browser.txt"
+local REFRESH_COOLDOWN_S = 6 * 3600
+local last_auto_refresh = 0
 
 local Auth = {}
 
@@ -76,6 +84,7 @@ function Auth.extract_cookies(browser)
 		state.extracting = false
 
 		if kept > 0 then
+			noctalia.writeFile(BROWSER_FILE, browser)
 			state.status = "ready"
 			state.temp_dir = dir
 			state.cookies_path = cookies
@@ -221,6 +230,18 @@ function Auth.detect_browsers()
 		log("browsers: " .. (#found > 0 and table.concat(found, ",") or "none detected"))
 		store.publish()
 	end, 8000)
+end
+
+-- Saved cookies stopped working: re-extract them from the browser they came from, at most
+-- once per REFRESH_COOLDOWN_S so a browser that is itself logged out doesn't loop.
+innerTube.on_logged_out = function()
+	local browser = (noctalia.readFile(BROWSER_FILE) or ""):match("^%s*(%S+)")
+	if not browser or extraction_active or os.time() - last_auto_refresh < REFRESH_COOLDOWN_S then
+		return
+	end
+	last_auto_refresh = os.time()
+	log("cookies revoked, re-extracting from " .. browser)
+	Auth.extract_cookies(browser)
 end
 
 return Auth

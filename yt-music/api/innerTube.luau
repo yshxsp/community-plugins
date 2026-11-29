@@ -92,6 +92,10 @@ local function build_auth(): (string?, string?)
 	return auth_memo_header, auth_state.cookie
 end
 
+-- Called when a request sent with cookies comes back logged out: the saved cookies were
+-- revoked (Google rotates the session and the exported copy stops working). Set by auth.
+EXPO.on_logged_out = nil :: (() -> ())?
+
 local function innerTube(endpoint: string, request: any, cb: (any?, string?) -> (), defer: boolean?)
 	if not network.isOnline() then
 		log("innerTube " .. endpoint .. ": offline, request dropped")
@@ -132,6 +136,10 @@ local function innerTube(endpoint: string, request: any, cb: (any?, string?) -> 
 			log("innerTube " .. endpoint .. ": http status=" .. tostring(resp.status))
 			cb(nil, "http " .. tostring(resp.status))
 			return
+		end
+		if cookie and EXPO.on_logged_out and string.find(resp.body or "", '"key":"logged_in","value":"0"', 1, true) then
+			log("innerTube " .. endpoint .. ": cookies sent but response is logged out")
+			EXPO.on_logged_out()
 		end
 		if defer then
 			log("innerTube " .. endpoint .. ": got " .. #(resp.body or "") .. " bytes (deferred)")
