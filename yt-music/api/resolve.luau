@@ -36,7 +36,10 @@ local network = require("../utils/network.luau")
 -- itself (age gate, private, members-only), which says nothing about the
 -- client. Quality holds even when YouTube changes a client.
 local FAST_TIERS = {
-	{ name = "visionos", args = "youtube:player_client=visionos;player_skip=configs,initial_data", cookies = false },
+	-- No player_skip=configs: since yt-dlp 2026.12.06 it crashes visionos
+	-- ("new_player_ytcfg" unbound), which silently pushed every play onto the
+	-- tv_samsung tier and its preroll-ad wait.
+	{ name = "visionos", args = "youtube:player_client=visionos", cookies = false },
 	{
 		name = "tv_samsung",
 		args = "youtube:player_client=tv_samsung;player_skip=webpage,configs,initial_data",
